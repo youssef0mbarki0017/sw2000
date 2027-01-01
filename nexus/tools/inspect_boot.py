@@ -58,9 +58,13 @@ def cpio(raw):
         sz,n=f[6],f[11]; p+=110
         check(1<=n<=4096 and p+n<=len(raw) and raw[p+n-1]==0,"invalid CPIO name")
         name=raw[p:p+n-1].decode("utf8");p=(p+n+3)&~3
-        if name=="TRAILER!!!":return entries
+        if name=="TRAILER!!!":
+            check(sz==0 and not any(raw[p:]),"unexpected data after CPIO trailer")
+            return entries
+        check(name and "\x00" not in name,"invalid CPIO filename")
         check(not name.startswith("/") and ".." not in name.split("/"),"unsafe CPIO path")
         key=name.removeprefix("./").rstrip("/")
+        check(key=="." or all(x not in ("",".","..") for x in key.split("/")),"ambiguous CPIO path")
         check(key not in entries,"duplicate entry")
         check(p+sz<=len(raw),"truncated CPIO data")
         entries[key]={"mode":f[1],"size":sz,"head":raw[p:p+min(sz,256)].hex(),"major":f[9],"minor":f[10]}
@@ -84,9 +88,27 @@ def summary(stock,candidate):
         return regular_exec(name) and x[:6]==b"\x7fELF\x01\x01" and len(x)>=20 and struct.unpack_from("<H",x,18)[0]==40
     programs_valid=all(arm_elf(n) for n in ("bin/busybox","usr/bin/nexus"))
     matched=all(stock[k]==candidate[k] for k in ("kernel_sha256","kernel_address","ramdisk_address","tags_address"))
-    valid=not missing and matched and init_executable and console_chr and programs_valid
+    null=modes.get("dev/null",{})
+    null_ok=stat.S_ISCHR(null.get("mode",0)) and (null.get("major"),null.get("minor"))==(1,3)
+    def linked_program(key):
+        import posixpath
+        seen=set()
+        while key not in seen and len(seen)<16:
+            seen.add(key)
+            item=modes.get(key,{})
+            if not stat.S_ISLNK(item.get("mode",0)):
+                return arm_elf(key)
+            target=bytes.fromhex(item["head"])
+            if not target or len(target)!=item["size"] or b"\x00" in target:
+                return False
+            key=posixpath.normpath(posixpath.join(posixpath.dirname(key),target.decode())).lstrip("/")
+        return False
+    unresolved=[key for key in ("bin/sh","sbin/init","lib/ld-linux-armhf.so.3","lib/libc.so.6") if not linked_program(key)]
+    service="etc/init.d/S98nexus"
+    startup=regular_exec(service) and bytes.fromhex(modes[service]["head"]).startswith(b"#!/bin/sh\n")
+    valid=null_ok and startup and not unresolved and not missing and matched and init_executable and console_chr and programs_valid
     return {"structural":"PASS" if valid else "REVIEW","kernel_and_addresses_match":matched,
-            "missing":missing,"arm_binary_headers":programs_valid,"init_executable":init_executable,"console_character_device":console_chr,
+            "null_device":null_ok,"service_script":startup,"unresolved":unresolved,"missing":missing,"arm_binary_headers":programs_valid,"init_executable":init_executable,"console_character_device":console_chr,
             "hardware_boot":"UNVERIFIED","android_restore":"UNVERIFIED","flash":"NO-GO"}
 
 def main():

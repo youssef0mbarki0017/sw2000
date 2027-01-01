@@ -32,3 +32,13 @@ Supply the real local endpoint and model name; HERMES_API_KEY is optional and su
 ## Project history and next gates
 
 See docs/STATUS.md. No flashing, unlocking, erasing or recovery-write commands are included. Preserve Android, device calibration and personal data. A generic ARM QEMU boot does not emulate the MT6580M board. Do not flash before supported temporary hardware boot, reliable recovery and explicit approval.
+
+## ARM test workflow
+
+The GitHub Actions job cross-compiles a static armhf lab executable, compares seven rendered frames against the host build and boots a generic Debian ARM guest in QEMU. The lab uses a dedicated PID 1 and a test adapter that exits once to check retry behavior. A pipe supplies synthetic touchscreen events while a temporary file backs the display. The harness checks the launcher image and untouched padding at three offsets. The adapter deliberately sleeps after rendering to exercise supervisor shutdown. Its process lifetime provides no evidence about continuous operation on the watch.
+
+The nexus-arm-lab-only artifact contains an overlay tarball and checksum. Only the ordinary app and startup scripts are packaged. The guest kernel, mock devices and adapter stay out of the overlay. This build uses the CI toolchain. Retest with the existing Buildroot toolchain before any board evaluation.
+
+### Recovery evidence still required
+
+Keep original backups immutable and private. The prior system image had an allocation bitmap inconsistency. The clean result on a disposable repaired copy does not qualify the original. Preserve personal files separately. Obtain the exact board revision's supported offline rescue procedure and a compatible recovery package from the manufacturer. Document the power-off connection method and confirm that it works independently of Android and ADB. A file hash, recovery menu or readable flash chip alone cannot establish rollback. A restore rehearsal on matching spare hardware requires separate authorization. Keep the device on stock Android until actual boot, rollback and owner approval are recorded.

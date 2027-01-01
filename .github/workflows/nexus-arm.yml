@@ -1,0 +1,25 @@
+name: NEXUS host and ARM
+on:
+  push:
+    branches: [codex/nexus-linux]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y gcc-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-user
+      - working-directory: nexus
+        run: |
+          make test
+          make CC=arm-linux-gnueabihf-gcc BUILD_DIR=build-arm CFLAGS="-Os -Wall -Wextra -Werror -std=c99 -mcpu=cortex-a7 -static"
+          qemu-arm -cpu cortex-a7 build-arm/nexus test
+          make preview
+          for n in {0..6}; do
+            qemu-arm -cpu cortex-a7 build-arm/nexus preview arm.ppm "$n" 0 0
+            cmp arm.ppm "build/preview/page-$n.ppm"
+          done

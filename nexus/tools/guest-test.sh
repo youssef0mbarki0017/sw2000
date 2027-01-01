@@ -12,6 +12,8 @@ echo "Kernel package $kernel"
 apt-get download "${kernel%:armhf}:armhf" busybox-static:armhf
 for x in *.deb; do dpkg-deb -x "$x" pkg; done
 mkdir -p root/bin root/dev root/sys root/proc root/tmp root/run root/usr/bin root/usr/sbin root/etc/init.d
+install -m755 "$(find pkg -path "*/bin/busybox" -type f | head -1)" root/bin/busybox
+test "$(stat -c %s root/bin/busybox)" -gt 500000
 ln -s busybox root/bin/sh
 cp /src/build-arm/nexus root/bin/nexus
 cp /src/build-arm/live-test root/bin/live-test

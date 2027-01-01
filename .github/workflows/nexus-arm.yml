@@ -23,3 +23,19 @@ jobs:
             qemu-arm -cpu cortex-a7 build-arm/nexus preview arm.ppm "$n" 0 0
             cmp arm.ppm "build/preview/page-$n.ppm"
           done
+      - name: Boot isolated ARM guest and exercise startup retry and shutdown
+        run: docker run --rm -v "$PWD/nexus:/src:ro" debian:bookworm-slim sh /src/tools/guest-test.sh
+      - name: Package ARM userspace for lab testing only
+        working-directory: nexus
+        run: |
+          make BUILD_DIR=build-arm DESTDIR="$PWD/stage" overlay
+          mkdir lab
+          tar -C stage -czf lab/armhf-overlay.tar.gz .
+          echo "Lab only. No kernel or bootloader. Hardware and restore unverified. Do not flash." > lab/README.txt
+          cd lab && sha256sum armhf-overlay.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexus-arm-lab-only
+          path: nexus/lab/
+          if-no-files-found: error
+          retention-days: 14

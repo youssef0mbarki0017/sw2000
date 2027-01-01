@@ -1,0 +1,34 @@
+#!/bin/sh
+# Only for standalone Linux. Create missing character nodes from trusted kernel sysfs.
+# Never opens a block device, never unlinks an existing node.
+set -eu
+[ ! -e /system/bin/surfaceflinger ] || exit 1
+[ ! -e /system/bin/getprop ] || exit 1
+setup() {
+    path=$1
+    sys=$2
+    expected=$3
+    [ -r "$sys/dev" ] || return 1
+    IFS=: read -r major minor < "$sys/dev" || return 1
+    case "$major:$minor" in *[!0-9:]*|:*|*:) return 1;; esac
+    [ "$major" = "$expected" ] || return 1
+    [ "$minor" -ge 0 ] && [ "$minor" -le 255 ] || return 1
+    # Fail rather than replace a conflicting filesystem object.
+    [ ! -L "$path" ] || return 1
+    if [ -e "$path" ]; then
+        [ -c "$path" ] || return 1
+        actual=$(stat -c '%t:%T' "$path") || return 1
+        [ "$actual" = "$(printf '%x:%x' "$major" "$minor")" ] || return 1
+        return 0
+    fi
+    mkdir -p "${path%/*}"
+    mknod -m 600 "$path" c "$major" "$minor"
+}
+[ "$(cat /sys/class/graphics/fb0/name 2>/dev/null)" = mtkfb ] || exit 1
+setup /dev/graphics/fb0 /sys/class/graphics/fb0 29
+for sys in /sys/class/input/event*; do
+    [ -r "$sys/device/name" ] || continue
+    [ "$(cat "$sys/device/name")" = mtk-tpd ] || continue
+    setup "/dev/input/${sys##*/}" "$sys" 13 && exit 0
+done
+exit 1

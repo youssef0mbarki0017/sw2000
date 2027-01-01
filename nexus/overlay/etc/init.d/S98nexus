@@ -1,0 +1,54 @@
+#!/bin/sh
+# BusyBox init, standalone Linux only. No partition operations.
+PID=/run/nexus-supervisor.pid
+LOCK=/run/nexus-supervisor.lock
+case "$1" in
+ start)
+    [ -e /system/bin/surfaceflinger ] && exit 1
+    mkdir -p /run /tmp || exit 1
+    if ! mkdir "$LOCK" 2>/dev/null; then
+        p=$(cat "$PID" 2>/dev/null)
+        case "$p" in ''|*[!0-9]*) exit 1;; esac
+        kill -0 "$p" 2>/dev/null && exit 0
+        echo "Stale supervisor lock; review before restarting" >&2
+        exit 1
+    fi
+    (
+        child=
+        cleanup() {
+            [ -z "$child" ] || kill "$child" 2>/dev/null
+            [ -z "$child" ] || wait "$child" 2>/dev/null
+            rm -f "$PID"
+            rmdir "$LOCK"
+        }
+        trap 'exit 0' TERM INT HUP
+        trap cleanup EXIT
+        n=0
+        delay=1
+        while [ "$n" -lt 8 ]; do
+            /usr/sbin/nexus-devices || echo "NEXUS device discovery incomplete"
+            /usr/bin/nexus standalone &
+            child=$!
+            wait "$child"
+            rc=$?
+            child=
+            [ "$rc" -eq 0 ] && break
+            n=$((n+1))
+            echo "NEXUS exit=$rc attempt=$n delay=$delay"
+            sleep "$delay"
+            [ "$delay" -ge 16 ] || delay=$((delay*2))
+        done
+    ) >/tmp/nexus.log 2>&1 &
+    echo "$!" >"$PID"
+    ;;
+ stop)
+    if [ -r "$PID" ]; then
+        p=$(cat "$PID")
+        case "$p" in ''|*[!0-9]*) exit 1;; esac
+        # A live PID must still be the supervisor; stale/recycled PIDs are not killed.
+        tr '\000' ' ' <"/proc/$p/cmdline" 2>/dev/null | grep -q 'S98nexus start' &&
+            kill "$p" 2>/dev/null
+    fi
+    ;;
+ *) echo "Usage: $0 start|stop"; exit 2;;
+esac

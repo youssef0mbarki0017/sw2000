@@ -1,0 +1,12 @@
+build/
+__pycache__/
+*.pyc
+*.img
+*.bin
+*.tar
+*.tar.gz
+*.cpio
+*.cpio.gz
+*.zip
+*.log
+.env

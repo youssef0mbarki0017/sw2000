@@ -7,6 +7,8 @@ $(BUILD_DIR)/nexus: src/nexus.c
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) $< -o $@
 test: $(BUILD_DIR)/nexus
+	$(CC) $(CFLAGS) tests/live.c -o $(BUILD_DIR)/live-test
+	$(BUILD_DIR)/live-test
 	$(BUILD_DIR)/nexus test
 	python3 -m unittest discover -s tests -v
 preview: $(BUILD_DIR)/nexus

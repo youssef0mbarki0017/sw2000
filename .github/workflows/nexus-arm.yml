@@ -18,6 +18,8 @@ jobs:
           make test
           make CC=arm-linux-gnueabihf-gcc BUILD_DIR=build-arm CFLAGS="-Os -Wall -Wextra -Werror -std=c99 -mcpu=cortex-a7 -static"
           qemu-arm -cpu cortex-a7 build-arm/nexus test
+          arm-linux-gnueabihf-gcc -Os -Wall -Wextra -Werror -std=c99 -mcpu=cortex-a7 -static tests/live.c -o build-arm/live-test
+          qemu-arm -cpu cortex-a7 build-arm/live-test
           make preview
           for n in {0..6}; do
             qemu-arm -cpu cortex-a7 build-arm/nexus preview arm.ppm "$n" 0 0

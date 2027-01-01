@@ -12,9 +12,9 @@ echo "Kernel package $kernel"
 apt-get download "${kernel%:armhf}:armhf" busybox-static:armhf
 for x in *.deb; do dpkg-deb -x "$x" pkg; done
 mkdir -p root/bin root/dev root/sys root/proc root/tmp root/run root/usr/bin root/usr/sbin root/etc/init.d
-cp "$(find pkg -name busybox -type f | head -1)" root/bin/busybox
 ln -s busybox root/bin/sh
 cp /src/build-arm/nexus root/bin/nexus
+cp /src/build-arm/live-test root/bin/live-test
 cp /src/overlay/etc/init.d/S98nexus root/etc/init.d/
 cp /src/overlay/usr/sbin/nexus-devices root/usr/sbin/
 # Test-only adapter. Trigger one startup failure, then run the same ELF's render path.
@@ -25,6 +25,7 @@ test "$1" = standalone
 if [ ! -e /run/first ]; then touch /run/first; exit 5; fi
 echo "$$" > /run/renderer
 /bin/nexus test
+/bin/live-test
 for p in 0 1 2 3 4 5 6; do
     /bin/nexus preview /tmp/frame "$p" 0 0
     test "$(wc -c </tmp/frame)" -eq 172815
@@ -61,11 +62,12 @@ echo NEXUS_VM_STOP_OK
 poweroff -f
 sleep 120
 SH
-chmod 755 root/init root/usr/bin/nexus root/etc/init.d/S98nexus root/usr/sbin/nexus-devices
+chmod 755 root/bin/nexus root/bin/live-test root/init root/usr/bin/nexus root/etc/init.d/S98nexus root/usr/sbin/nexus-devices
 (cd root; find . -print0 | cpio -o -0 -H newc) | gzip > vm.gz
 timeout 65 qemu-system-arm -machine virt -cpu cortex-a7 -m 463M -nic none -nographic -no-reboot -monitor none -kernel pkg/boot/vmlinuz-* -initrd vm.gz -append "console=ttyAMA0 rdinit=/init panic=1 quiet" >serial.log 2>&1 || { cat serial.log; exit 1; }
 cat serial.log
 grep -q NEXUS_VM_PID=1 serial.log
+grep -q "SIM_LIVE_TAP_OK offset=480" serial.log
 grep -q NEXUS_VM_RETRY_AND_RENDER_OK serial.log
 grep -q NEXUS_VM_STOP_OK serial.log
 ! grep -Eq 'Kernel panic|NEXUS_VM_FAILED' serial.log
